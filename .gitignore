@@ -1,0 +1,7 @@
+build/
+dist/
+installer-out/
+__pycache__/
+.DS_Store
+*.user
+art/plug/
