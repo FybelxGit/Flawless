@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Flawless VERSION 0.1.0)
+project(Flawless VERSION 0.2.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
@@ -68,7 +68,7 @@ endif()
 # ---- tests
 juce_add_console_app(flawless_sound_test PRODUCT_NAME "flawless_sound_test")
 target_sources(flawless_sound_test PRIVATE tools/sound_test.cpp Source/Engine.cpp Source/Processor.cpp $<$<BOOL:${MINGW}>:Source/MinGWSupport.cpp>)
-target_include_directories(flawless_sound_test PRIVATE Source)
+target_include_directories(flawless_sound_test PRIVATE Source tools)
 target_compile_definitions(flawless_sound_test PRIVATE FL_NO_EDITOR=1 ${FL_DEFS} JucePlugin_Name="Flawless")
 target_link_libraries(flawless_sound_test PRIVATE ${FL_MODULES} PUBLIC juce::juce_recommended_config_flags)
 if(FL_CLAP)
@@ -84,6 +84,6 @@ target_link_libraries(flawless_host_test PRIVATE juce::juce_audio_processors juc
 # ---- pictures and films of the real plug-in, and the test with a mouse
 juce_add_console_app(flawless_film PRODUCT_NAME "flawless_film")
 target_sources(flawless_film PRIVATE tools/film.cpp ${FL_SOURCES})
-target_include_directories(flawless_film PRIVATE Source)
+target_include_directories(flawless_film PRIVATE Source tools)
 target_compile_definitions(flawless_film PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 ${FL_DEFS} JucePlugin_Name="Flawless" JucePlugin_Build_Standalone=0)
 target_link_libraries(flawless_film PRIVATE flawless_data ${FL_MODULES} PUBLIC juce::juce_recommended_config_flags)

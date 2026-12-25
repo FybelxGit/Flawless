@@ -1,13 +1,16 @@
 # Flawless
 
-Drop in a loop or a sound. Flawless cuts it into slices, puts each slice on a belt and builds it anew out of grains. One click on **Build all
+Flawless starts empty and works with your own samples. Drag in a loop: it is cut into slices, each slice stands on a belt and is built anew
+out of grains. One click on **Build all
 slices** is another loop, the next click another one. A granular instrument as VST3, CLAP and Audio Unit (macOS).
 
 ![Slice](docs/slice.jpg)
 ![One Shot](docs/one-shot.jpg)
+![Empty](docs/empty.jpg)
 
 ## How to use it
-1. Drop a file (WAV, AIFF, FLAC, OGG, MP3) anywhere in the window, or pick one of the six built-in sounds.
+1. Drag your samples into the window (WAV, AIFF, FLAC, OGG, MP3). **One** file is cut into up to 16 slices. **Several** files, or a folder,
+   become one slice each, and the loop sets them on eighths.
 2. Click **Play loop**, or play the slices on the keyboard: from C2 (MIDI 36) upwards, and once more from middle C (MIDI 60).
 3. Click **Build all slices** until you like it. **Back** brings the build before it.
 4. Click **Drag the loop out** and pull it into your song as a WAV.
@@ -34,11 +37,11 @@ Each part of the machine is one control. It moves with its value, and while the 
 - **A click on a name locks the part.** Build then leaves it alone.
 - Double-click brings a control back, Shift makes the mouse finer. Inside, the parts themselves can be dragged too.
 - **Tone** (One Shot): the grains follow the key so fast that they become a tone of their own. Good for leads and basses.
-- **Cut**: by hits, or 4, 8, 16 equal parts. The lines in the waveform can be dragged. **Order**: straight, backward, shuffled.
+- **Cut**: by hits, or 4, 8, 16 equal parts, or by sample. The lines in the waveform can be dragged. **Order**: straight, backward, shuffled.
 - **Hold**: notes stay until the next one.
 
-The loop runs with the tempo of the song. 18 presets are included. A preset leaves your own sound where it is, so you can try all of them on
-one loop. Your sounds, presets and WAVs are in *Documents/Flawless*.
+The loop runs with the tempo of the song. 18 presets are included. They are settings of the machine and never touch your sample, so you can try all of them
+on one loop. Flawless keeps a copy of each sample for the song. A click on its name brings other samples or clears the belt. Samples, presets and WAVs are in *Documents/Flawless*.
 
 ## Install
 | System | File |

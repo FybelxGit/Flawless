@@ -14,7 +14,8 @@ public:
     void getStateInformation (juce::MemoryBlock&) override; void setStateInformation (const void*, int) override;
     float value (const juce::String& p) const { return apvts.getRawParameterValue (p)->load(); } void set (const juce::String&, float); Settings settings() const;
     // sounds
-    juce::String openSound (const juce::File&); void openFactory (int index); int factoryIndex = 0; int way = kTransients; void recut (int w) { way = w; engine.recut (w); }
+    juce::String openSounds (const juce::Array<juce::File>&); juce::String openSound (const juce::File& f) { return openSounds ({ f }); } void eject(); juce::String missing;      // the sample of this song that is not where it was
+    int way = kTransients; void recut (int w) { way = w; engine.recut (w); }
     // the parts of one slice: what you see is the common value plus its own share
     float part (int slice, int which) const { return mixed (settings(), slice)[(size_t) which]; } void setPart (int slice, int which, float v) { own[(size_t) slice][(size_t) which] = v - value (partId[which]) * .01f; } void clearOwn (int slice); bool isOwn (int slice) const;
     // new combinations

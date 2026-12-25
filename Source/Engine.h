@@ -11,19 +11,19 @@ constexpr int kMost = 16, kFirst = 36, kKeys = 11; enum Part { kSize, kDensity, 
 using Set = std::array<float, kKeys>;
 float grainMs (float v); float grainRate (float v); float semitones (float v); float attackMs (float v); float releaseMs (float v); float driftOf (float v); juce::String partText (int part, float v);
 struct Cut { std::array<int, kMost + 1> at {}; int n = 0; };                     // the borders of the slices, in samples
-struct Sound : juce::ReferenceCountedObject { using Ptr = juce::ReferenceCountedObjectPtr<Sound>; juce::AudioBuffer<float> b; double rate = 48000; float root = 60; juce::File file; juce::String name; Cut cut; std::array<float, kMost> roots {}, loud {}; std::array<int, 512> peak {}; };
+struct Sound : juce::ReferenceCountedObject { using Ptr = juce::ReferenceCountedObjectPtr<Sound>; juce::AudioBuffer<float> b; double rate = 48000; float root = 60; juce::File file; juce::String name; Cut cut, parts; bool even() const { return parts.n > 1 && parts.n == cut.n && parts.at == cut.at; }      /* single samples: the loop sets them on eighths instead of one behind the other */ std::array<float, kMost> roots {}, loud {}; std::array<int, 512> peak {}; };
 /** what the host can move, plus what every slice adds to it */
 struct Settings { Set all {}; std::array<Set, kMost> own {}; bool oneShot = false, tone = false, play = false, hold = false; int slice = 0, bars = 0, order = 0; unsigned seed = 1; float volume = .7f; };
 Set mixed (const Settings&, int slice);
 struct Clock { bool playing = false, known = false; double beats = 0, bpm = 120; };
 struct Live { std::atomic<float> loud { 0 }, where { 0 }, grains { 0 }; std::array<std::atomic<int>, kMost> hits {}; std::atomic<int> last { -1 }, voices { 0 }, step { -1 }; std::array<std::atomic<float>, 32> dots {}; std::atomic<int> dot { 0 }; };
-enum Way { kTransients, kFour, kEight, kSixteen };
+enum Way { kTransients, kFour, kEight, kSixteen, kBySample };      // the last one: several samples were dropped, each of them is a slice
 class Engine
 {
 public:
     Engine(); ~Engine(); void prepare (double rate, int block); void process (float* l, float* r, int n, const Settings&, const Clock&, const juce::MidiBuffer&); void hush() { quiet = true; }
-    juce::String open (const juce::File&, int way); void take (Sound::Ptr); Sound::Ptr sound() const { const juce::SpinLock::ScopedLockType sl (lock); return mine; }
-    static Sound::Ptr make (juce::AudioBuffer<float>, double rate, const juce::String& name, int way); static Cut cut (const juce::AudioBuffer<float>&, double rate, int way); void recut (int way); void moveCut (int border, int sample); void setCut (const Cut&);
+    juce::String open (const juce::File&, int way); juce::String openAll (const juce::Array<juce::File>&); void take (Sound::Ptr); Sound::Ptr sound() const { const juce::SpinLock::ScopedLockType sl (lock); return mine; }
+    static Sound::Ptr make (juce::AudioBuffer<float>, double rate, const juce::String& name, int way); static Cut cut (const juce::AudioBuffer<float>&, double rate, int way); void recut (int way); void moveCut (int border, int sample); void setCut (const Cut&); void setParts (const Cut&);
     static float pitchOf (const juce::AudioBuffer<float>&, double rate, int from, int to); static juce::File shelf(); static double bars (const Sound&, double bpm, int wanted);
     static juce::AudioBuffer<float> bounce (Sound::Ptr, Settings, double rate, double bpm, bool loop);      // a loop that closes on itself, or one long note
     static int orderAt (const Settings&, int step, int n);
@@ -34,6 +34,5 @@ private:
     double sr = 48000; std::unique_ptr<Voice[]> voices; std::unique_ptr<Grain[]> grains; std::unique_ptr<Room> room; const Tables* tables; Sound::Ptr mine, now; mutable juce::SpinLock lock; juce::ReferenceCountedArray<Sound> bin;
     std::array<std::atomic<int>, 64> ui {}; std::atomic<int> uiAt { 0 }; int uiRead = 0; std::atomic<bool> quiet { false }; int stamp = 0, lastStep = -1; double own = 0; bool ran = false, held = false; float gain = .5f; std::vector<float> dry[2], wet[2], out[2]; const Sound* was = nullptr;
 };
-/** sounds that come with the plug-in, made on the spot */
-extern const juce::StringArray& factorySounds(); Sound::Ptr factorySound (int index, int way);
+
 }

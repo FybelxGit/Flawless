@@ -9,4 +9,4 @@ Flawless is licensed under the GNU Affero General Public License v3.0 (see [LICE
 | [clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions), [CLAP](https://github.com/free-audio/clap), clap-helpers | MIT |
 | [Barlow](https://github.com/jpt/barlow) typeface, two weights | SIL Open Font License 1.1 (`Source/assets/OFL-Barlow.txt`) |
 
-The grain engine, the built-in sounds (synthesised by the plug-in itself), the logo and the 3D pictures are our own. VST is a registered trademark of Steinberg Media Technologies GmbH.
+The grain engine, the logo and the 3D pictures are our own. VST is a registered trademark of Steinberg Media Technologies GmbH.

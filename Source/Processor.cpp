@@ -14,7 +14,7 @@ static AudioProcessorValueTreeState::ParameterLayout layout()
 }
 Processor::Processor() : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)), apvts (*this, nullptr, "FLAWLESS", layout())
 {
-    for (int k = 0; k < kKeys; ++k) pp[(size_t) k] = apvts.getRawParameterValue (partId[k]); auto g = [&] (const char* i) { return apvts.getRawParameterValue (i); }; oneShot = g ("mode"); slice = g ("slice"); tone = g ("tone"); play = g ("play"); hold = g ("hold"); order = g ("order"); bars = g ("bars"); seed = g ("seed"); volume = g ("volume"); factoryIndex = -1; choose (0);
+    for (int k = 0; k < kKeys; ++k) pp[(size_t) k] = apvts.getRawParameterValue (partId[k]); auto g = [&] (const char* i) { return apvts.getRawParameterValue (i); }; oneShot = g ("mode"); slice = g ("slice"); tone = g ("tone"); play = g ("play"); hold = g ("hold"); order = g ("order"); bars = g ("bars"); seed = g ("seed"); volume = g ("volume"); choose (0);
 }
 Settings Processor::settings() const
 {
@@ -27,8 +27,9 @@ void Processor::processBlock (AudioBuffer<float>& b, MidiBuffer& m)
 }
 void Processor::set (const String& i, float v) { if (auto* q = apvts.getParameter (i)) { const float n = q->convertTo0to1 (v); if (std::abs (q->getValue() - n) > 1e-7f) q->setValueNotifyingHost (n); } }
 // ---------------------------------------------------------------- sounds
-String Processor::openSound (const File& f) { const auto e = engine.open (f, way); if (e.isEmpty()) { factoryIndex = -1; for (int i = 0; i < kMost; ++i) clearOwn (i); past.clear(); set ("slice", 1); } return e; }
-void Processor::openFactory (int i) { if (i != factoryIndex) engine.take (factorySound (jlimit (0, factorySounds().size() - 1, i), way)); factoryIndex = i; }
+/** One file is cut into slices, of several each becomes one. The parts stay as they are, so the new sample goes through the same machine at once. */
+String Processor::openSounds (const Array<File>& f) { if (f.isEmpty()) return "Nothing to open."; if (way == kBySample) way = kTransients; const auto e = f.size() == 1 ? engine.open (f[0], way) : engine.openAll (f); if (e.isEmpty()) { if (f.size() > 1) way = kBySample; missing = {}; past.clear(); set ("slice", 1); } return e; }
+void Processor::eject() { set ("play", 0); engine.hush(); engine.take (nullptr); missing = {}; way = kTransients; past.clear(); }
 void Processor::clearOwn (int k) { for (auto& v : own[(size_t) k]) v = 0; } bool Processor::isOwn (int k) const { for (auto& v : own[(size_t) k]) if (std::abs (v.load()) > .004f) return true; return false; }
 File Processor::bounce()
 {
@@ -51,45 +52,52 @@ void Processor::shuffle() { remember(); set ("order", 2); set ("seed", (float) (
 const std::vector<Preset>& factory()
 {
     static const std::vector<Preset> v {
-        { "First shift", "Loops", "sound=0 size=62 density=62 spray=8 shape=72 space=26 volume=78 vary=35:4" },
-        { "Conveyor", "Loops", "sound=1 size=66 density=70 spray=0 shape=70 space=10 order=2 seed=14 volume=87 vary=30:9" },
-        { "Loose screws", "Loops", "sound=1 size=44 density=68 spray=14 flaw=32 shape=36 space=22 order=2 seed=77 volume=87 vary=70:21" },
-        { "Night shift", "Loops", "sound=0 size=58 density=48 spray=26 flaw=12 pitch=25 shape=80 space=52 filter=34 order=2 seed=31 release=45 volume=81 vary=45:2" },
-        { "Quality control", "Loops", "sound=3 size=48 density=66 spray=10 shape=66 space=30 order=1 volume=83 vary=55:12" },
-        { "Spare parts", "Loops", "sound=5 size=36 density=52 spray=30 flaw=22 shape=52 space=46 order=2 seed=205 volume=96 vary=75:6" },
-        { "Rust and air", "Loops", "sound=4 size=70 density=50 spray=36 flaw=16 shape=84 space=48 order=2 seed=9 volume=81 vary=60:15" },
-        { "Assembly pad", "Pads", "mode=1 sound=0 size=78 density=58 spray=44 shape=100 space=64 attack=62 release=72 drift=6 volume=74 vary=0" },
-        { "Glass roof", "Pads", "mode=1 sound=2 size=84 density=56 spray=62 shape=100 space=76 attack=70 release=78 drift=8 volume=75 vary=0" },
-        { "Frozen shift", "Pads", "mode=1 sound=3 size=74 density=62 spray=22 shape=100 space=70 attack=58 release=74 drift=0 filter=38 volume=78 vary=0" },
-        { "Choir of machines", "Pads", "mode=1 sound=2 size=66 density=68 spray=30 flaw=10 pitch=25 shape=94 space=58 attack=56 release=66 drift=12 filter=44 volume=90 vary=0" },
-        { "Soldering iron", "Leads", "mode=1 tone=1 sound=3 size=26 spray=4 shape=78 space=34 attack=8 release=38 drift=4 volume=76 vary=0" },
-        { "Polished steel", "Leads", "mode=1 tone=1 sound=5 size=48 spray=10 shape=88 space=44 attack=12 release=46 drift=10 volume=75 vary=0" },
-        { "Bent copper", "Leads", "mode=1 sound=3 size=40 density=72 spray=6 flaw=6 shape=62 space=36 attack=4 release=40 drift=30 volume=75 vary=0" },
-        { "Freight lift", "Bass", "mode=1 tone=1 sound=0 pitch=25 size=30 spray=0 shape=80 space=4 attack=4 release=30 drift=2 filter=30 volume=75 vary=0" },
-        { "Press hydraulics", "Bass", "mode=1 tone=1 sound=4 pitch=0 size=14 spray=6 flaw=8 shape=58 space=6 attack=2 release=28 drift=8 filter=36 volume=72 vary=0" },
-        { "Dust in the light", "Textures", "mode=1 sound=5 size=24 density=56 spray=88 flaw=30 pitch=75 shape=60 space=82 attack=50 release=80 drift=14 volume=76 vary=0" },
-        { "Out of order", "Textures", "mode=1 sound=4 size=52 density=44 spray=70 flaw=72 shape=78 space=60 attack=30 release=62 drift=40 volume=76 vary=0" } }; return v;
+        { "First shift", "Loops", "size=62 density=62 spray=8 shape=72 space=26 volume=78 vary=35:4" },
+        { "Conveyor", "Loops", "size=66 density=70 spray=0 shape=70 space=10 order=2 seed=14 volume=87 vary=30:9" },
+        { "Loose screws", "Loops", "size=44 density=68 spray=14 flaw=32 shape=36 space=22 order=2 seed=77 volume=87 vary=70:21" },
+        { "Night shift", "Loops", "size=58 density=48 spray=26 flaw=12 pitch=25 shape=80 space=52 filter=34 order=2 seed=31 release=45 volume=81 vary=45:2" },
+        { "Quality control", "Loops", "size=48 density=66 spray=10 shape=66 space=30 order=1 volume=83 vary=55:12" },
+        { "Spare parts", "Loops", "size=36 density=52 spray=30 flaw=22 shape=52 space=46 order=2 seed=205 volume=96 vary=75:6" },
+        { "Rust and air", "Loops", "size=70 density=50 spray=36 flaw=16 shape=84 space=48 order=2 seed=9 volume=81 vary=60:15" },
+        { "Assembly pad", "Pads", "mode=1 size=78 density=58 spray=44 shape=100 space=64 attack=62 release=72 drift=6 volume=74 vary=0" },
+        { "Glass roof", "Pads", "mode=1 size=84 density=56 spray=62 shape=100 space=76 attack=70 release=78 drift=8 volume=75 vary=0" },
+        { "Frozen shift", "Pads", "mode=1 size=74 density=62 spray=22 shape=100 space=70 attack=58 release=74 drift=0 filter=38 volume=78 vary=0" },
+        { "Choir of machines", "Pads", "mode=1 size=66 density=68 spray=30 flaw=10 pitch=25 shape=94 space=58 attack=56 release=66 drift=12 filter=44 volume=90 vary=0" },
+        { "Soldering iron", "Leads", "mode=1 tone=1 size=26 spray=4 shape=78 space=34 attack=8 release=38 drift=4 volume=76 vary=0" },
+        { "Polished steel", "Leads", "mode=1 tone=1 size=48 spray=10 shape=88 space=44 attack=12 release=46 drift=10 volume=75 vary=0" },
+        { "Bent copper", "Leads", "mode=1 size=40 density=72 spray=6 flaw=6 shape=62 space=36 attack=4 release=40 drift=30 volume=75 vary=0" },
+        { "Freight lift", "Bass", "mode=1 tone=1 pitch=25 size=30 spray=0 shape=80 space=4 attack=4 release=30 drift=2 filter=30 volume=75 vary=0" },
+        { "Press hydraulics", "Bass", "mode=1 tone=1 pitch=0 size=14 spray=6 flaw=8 shape=58 space=6 attack=2 release=28 drift=8 filter=36 volume=72 vary=0" },
+        { "Dust in the light", "Textures", "mode=1 size=24 density=56 spray=88 flaw=30 pitch=75 shape=60 space=82 attack=50 release=80 drift=14 volume=76 vary=0" },
+        { "Out of order", "Textures", "mode=1 size=52 density=44 spray=70 flaw=72 shape=78 space=60 attack=30 release=62 drift=40 volume=76 vary=0" } }; return v;
 }
 static bool kept (const String& i) { return i == "play" || i == "hold" || i == "bars" || i == "slice"; }
 void Processor::choose (int i)
 {
     const auto& f = factory()[(size_t) jlimit (0, getNumPrograms() - 1, i)]; StringPairArray v; for (auto& t : StringArray::fromTokens (f.values, " ", "")) v.set (t.upToFirstOccurrenceOf ("=", false, false), t.fromFirstOccurrenceOf ("=", false, false)); for (auto* q : getParameters()) if (auto* r = dynamic_cast<RangedAudioParameter*> (q)) { const auto id = r->getParameterID(); if (kept (id)) continue; const float n = v.containsKey (id) ? r->convertTo0to1 (v[id].getFloatValue()) : r->getDefaultValue(); if (std::abs (r->getValue() - n) > 1e-7f) r->setValueNotifyingHost (n); }
-    auto s = engine.sound(); if (! s || factoryIndex >= 0) openFactory (v["sound"].getIntValue()); const auto was = locked; locked = {}; Random r (v["vary"].fromFirstOccurrenceOf (":", false, false).getIntValue()); const float a = v["vary"].upToFirstOccurrenceOf (":", false, false).getFloatValue() * .01f; for (int k = 0; k < kMost; ++k) if (a > 0) vary (r, k, a); else clearOwn (k); locked = was; past.clear(); program = i; name = f.name;
+    const auto was = locked; locked = {}; Random r (v["vary"].fromFirstOccurrenceOf (":", false, false).getIntValue()); const float a = v["vary"].upToFirstOccurrenceOf (":", false, false).getFloatValue() * .01f; for (int k = 0; k < kMost; ++k) if (a > 0) vary (r, k, a); else clearOwn (k); locked = was; past.clear(); program = i; name = f.name;
 }
 File Processor::presetFolder() { return Engine::shelf().getChildFile ("Presets"); } Array<File> Processor::userPresets() const { auto a = presetFolder().findChildFiles (File::findFiles, false, "*.flawless"); a.sort(); return a; }
-bool Processor::save (const File& f) { f.getParentDirectory().createDirectory(); if (auto x = tree().createXml(); x && x->writeTo (f)) { name = f.getFileNameWithoutExtension(); return true; } return false; }
+bool Processor::save (const File& f) { f.getParentDirectory().createDirectory(); auto t = tree(); for (auto* i : { "sound", "cut", "parts" }) t.removeProperty (i, nullptr); if (auto x = t.createXml(); x && x->writeTo (f)) { name = f.getFileNameWithoutExtension(); return true; } return false; }
 bool Processor::load (const File& f) { auto x = parseXML (f); if (! x || ! x->hasTagName ("FLAWLESS")) return false; take (ValueTree::fromXml (*x), false); name = f.getFileNameWithoutExtension(); return true; }
 void Processor::step (int by) { const auto u = userPresets(); const int n = getNumPrograms(), sum = n + u.size(); int at = program; for (int i = 0; i < u.size(); ++i) if (u[i].getFileNameWithoutExtension() == name) at = n + i; at = ((at + by) % sum + sum) % sum; if (at < n) { program = -1; choose (at); } else load (u[at - n]); }
 // ---------------------------------------------------------------- what the song keeps
 ValueTree Processor::tree()
 {
-    auto t = apvts.copyState(); if (auto s = engine.sound()) { t.setProperty ("sound", factoryIndex >= 0 ? "factory:" + String (factoryIndex) : s->file.getFullPathName(), nullptr); StringArray c; for (int i = 0; i <= s->cut.n; ++i) c.add (String (s->cut.at[(size_t) i])); t.setProperty ("cut", c.joinIntoString (" "), nullptr); } StringArray o; for (auto& a : own) for (auto& v : a) o.add (String (roundToInt (v.load() * 10000))); t.setProperty ("own", o.joinIntoString (" "), nullptr); t.setProperty ("way", way, nullptr); String l; for (bool b : locked) l << (b ? "1" : "0"); t.setProperty ("locked", l, nullptr); return t;
+    auto t = apvts.copyState(); if (auto s = engine.sound()) { t.setProperty ("sound", s->file.getFullPathName(), nullptr); StringArray c; for (int i = 0; i <= s->cut.n; ++i) c.add (String (s->cut.at[(size_t) i])); t.setProperty ("cut", c.joinIntoString (" "), nullptr); if (s->parts.n > 0) { c.clear(); for (int i = 0; i <= s->parts.n; ++i) c.add (String (s->parts.at[(size_t) i])); t.setProperty ("parts", c.joinIntoString (" "), nullptr); } } else if (missing.isNotEmpty()) t.setProperty ("sound", missing, nullptr); StringArray o; for (auto& a : own) for (auto& v : a) o.add (String (roundToInt (v.load() * 10000))); t.setProperty ("own", o.joinIntoString (" "), nullptr); t.setProperty ("way", way, nullptr); String l; for (bool b : locked) l << (b ? "1" : "0"); t.setProperty ("locked", l, nullptr); return t;
 }
 void Processor::take (const ValueTree& t, bool whole)
 {
     for (auto c : t) { const auto i = c["id"].toString(); if (auto* q = apvts.getParameter (i); q && c.hasProperty ("value") && (whole || ! kept (i) || i == "slice")) { const float v = c["value"]; if (std::isfinite (v)) q->setValueNotifyingHost (q->convertTo0to1 (v)); } }
-    way = jlimit (0, 3, (int) t.getProperty ("way", 0)); const String path = t["sound"].toString(); bool found = false; if (path.startsWith ("factory:")) { factoryIndex = -1; openFactory (path.substring (8).getIntValue()); found = true; } else if (File::isAbsolutePath (path) || path.containsAnyOf ("/\\")) { const auto leaf = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false); File f = File::isAbsolutePath (path) ? File (path) : File(); if (! f.existsAsFile()) f = Engine::shelf().getChildFile ("Sounds").getChildFile (leaf); if (f.existsAsFile() && engine.open (f, way).isEmpty()) { factoryIndex = -1; found = true; } }
-    if (found) if (auto s = engine.sound()) { const auto c = StringArray::fromTokens (t["cut"].toString(), " ", ""); Cut k; k.n = jlimit (0, kMost, c.size() - 1); bool ok = k.n > 0; for (int i = 0; i <= k.n; ++i) { k.at[(size_t) i] = c[i].getIntValue(); if (k.at[(size_t) i] > s->b.getNumSamples() || k.at[(size_t) i] < 0 || (i && k.at[(size_t) i] <= k.at[(size_t) i - 1])) ok = false; } if (ok) engine.setCut (k); }
+    if (whole)
+    {   // a song brings its sample along, a preset never touches the one that is there
+        way = jlimit (0, 4, (int) t.getProperty ("way", 0)); const String path = t["sound"].toString(); const auto leaf = path.fromLastOccurrenceOf ("/", false, false).fromLastOccurrenceOf ("\\", false, false); File f = File::isAbsolutePath (path) ? File (path) : File(); if (! f.existsAsFile() && leaf.isNotEmpty()) f = Engine::shelf().getChildFile ("Sounds").getChildFile (leaf); missing = {};
+        if (f.existsAsFile() && engine.open (f, way == kBySample ? kTransients : way).isEmpty())
+        {
+            const int size = engine.sound()->b.getNumSamples(); auto read = [&] (const char* what, Cut& k) { const auto c = StringArray::fromTokens (t[what].toString(), " ", ""); k.n = jlimit (0, kMost, c.size() - 1); for (int i = 0; i <= k.n; ++i) { k.at[(size_t) i] = c[i].getIntValue(); if (k.at[(size_t) i] > size || k.at[(size_t) i] < 0 || (i && k.at[(size_t) i] <= k.at[(size_t) i - 1])) return false; } return k.n > 0; }; Cut a, b; if (read ("parts", b)) engine.setParts (b); else if (way == kBySample) way = kTransients; if (read ("cut", a)) engine.setCut (a);
+        }
+        else { engine.take (nullptr); way = kTransients; if (leaf.isNotEmpty() && ! path.startsWith ("factory:")) missing = path; }
+    }
     const auto o = StringArray::fromTokens (t["own"].toString(), " ", ""); for (int i = 0; i < kMost * kKeys; ++i) own[(size_t) (i / kKeys)][(size_t) (i % kKeys)] = jlimit (-1.0f, 1.0f, o.size() == kMost * kKeys ? (float) o[i].getIntValue() * .0001f : 0.0f); const auto l = t["locked"].toString(); for (int i = 0; i < kKeys; ++i) locked[(size_t) i] = l[i] == '1'; past.clear();
 }
 void Processor::getStateInformation (MemoryBlock& m) { auto t = tree(); t.setProperty ("size", width, nullptr); t.setProperty ("name", name, nullptr); t.setProperty ("program", program, nullptr); MemoryOutputStream o (m, false); t.writeToStream (o); }
